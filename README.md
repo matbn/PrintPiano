@@ -14,6 +14,7 @@ Turn a **printed** piano keyboard into an instrument with augmented reality. Poi
 - **Sound** — each touched key triggers a note (triangle + square Web Audio synth, no samples to load).
 - **Camera or video file** — use your webcam, pick a local video, or load the bundled sample (`assets/hands_demo.mp4`).
 - **Debug overlay** — optional hand-skeleton view to see exactly what the detector sees.
+- **VST3 plug-ins** — import your own VST3 instruments and effects; MIDI from the paper keyboard is routed to the loaded plug-in and its native editor window opens on the desktop.
 - **English / Portuguese** UI (default EN, switchable in the toolbar).
 
 ## Quick start
@@ -38,6 +39,54 @@ Pick **Video file** and choose any clip where the printed keyboard is visible. F
 ## Print the keyboard
 
 The printable keyboard is `assets/piano.png` (A4-friendly, landscape). Print it at 100% scale on a flat surface — the calibration step handles any perspective distortion, so paper curl or slight tilt is fine.
+
+## VST3 plug-ins (instruments & effects)
+
+PrintPiano can load **VST3** plug-ins so the paper keyboard drives your own
+instruments and effects instead of the built-in synth. A small native host
+(`native/vst3host/`) loads the plug-in, routes MIDI notes from the browser to
+it, renders the audio back through WASAPI, and opens the plug-in's **native
+editor window** on your desktop.
+
+### Building the native host
+
+The host is a Windows-only C++ executable built with the Steinberg VST3 SDK
+(MIT licence). You need:
+
+- Visual Studio 2022 Build Tools (MSVC)
+- CMake 3.22+
+- The [VST3 SDK](https://github.com/steinbergmedia/vst3sdk) (clone it; the host
+  build expects it at `.orch/vst3sdk/sdk` or you can adjust `CMakeLists.txt`)
+
+```bash
+# Clone the SDK (not committed — it is a build dependency only)
+git clone https://github.com/steinbergmedia/vst3sdk .orch/vst3sdk
+
+# Configure + build the host
+cd native/vst3host
+cmake -B build -S . -G "Visual Studio 17 2022" -A x64   -DVST3_SDK_PATH="$(pwd)/../../.orch/vst3sdk/sdk"
+cmake --build build --config Release
+```
+
+The result is `native/vst3host/build/Release/printpiano-vst3-host.exe`.
+
+### Running
+
+1. Start the host: `printpiano-vst3-host.exe` (listens on `ws://127.0.0.1:8765`).
+2. Start the web app: `python tools/serve.py --port 8000` and open it.
+3. In the **VST3** panel, click **Connect**, then **Scan** to discover plug-ins
+   in `C:\Program Files\Common Files\VST3`.
+4. Pick a plug-in and click **Load**. MIDI notes from the paper keyboard are
+   routed to it; its audio plays through your default output device.
+5. Click **Editor** to open the plug-in's native window on the desktop.
+
+### User responsibility
+
+> **The plug-ins you import are your own responsibility.** PrintPiano does not
+> bundle, distribute, or endorse any third-party VST3 plug-in. You are solely
+> responsible for obtaining, licensing, and complying with the terms of every
+> plug-in you load. The bundled examples in the VST3 SDK (e.g. the *again*
+> gain sample) are MIT-licensed and provided for reference only.
 
 ## How it works
 

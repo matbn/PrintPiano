@@ -20,6 +20,7 @@
 
 #include <audioclient.h>
 #include <mmdeviceapi.h>
+#include <mmreg.h>
 #include <shlobj.h>
 #include <functiondiscoverykeys_devpkey.h>
 
@@ -60,10 +61,13 @@ bool jsonGetInt (const std::string& s, const std::string& key, int& out) {
 }
 
 bool jsonGetStr (const std::string& s, const std::string& key, std::string& out) {
-	std::string pat = "\"" + key + "\":\"";
+	std::string pat = "\"" + key + "\":" ;
 	size_t p = s.find (pat);
 	if (p == std::string::npos) return false;
 	p += pat.size ();
+	while (p < s.size () && (s[p] == ' ' || s[p] == '	')) ++p;
+	if (p >= s.size () || s[p] != '"') return false;
+	++p;
 	size_t end = s.find ('"', p);
 	if (end == std::string::npos) return false;
 	out = s.substr (p, end - p);
@@ -126,9 +130,28 @@ public:
 		}
 		device->Release ();
 
-		// Shared event-driven, 44.1kHz, 2 channels, 32-bit float.
+		// Shared event-driven render device. We render 32-bit float into the
+		// device's mix format. The mix format is captured so the render loop can
+		// verify it really is IEEE float (the common case on modern Windows); if
+		// it is not, audio output is skipped rather than corrupting the buffer.
 		WAVEFORMATEX* mixFormat = nullptr;
 		if (FAILED (client_->GetMixFormat (&mixFormat))) return false;
+		// The mix format is usually WAVE_FORMAT_EXTENSIBLE wrapping IEEE float.
+		// Detect 32-bit float stereo either way so the render loop writes correctly.
+		mixIsFloat32 = false;
+		if (mixFormat->wFormatTag == WAVE_FORMAT_IEEE_FLOAT &&
+		    mixFormat->wBitsPerSample == 32 && mixFormat->nChannels == 2) {
+			mixIsFloat32 = true;
+		} else if (mixFormat->wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
+		           mixFormat->wBitsPerSample == 32 && mixFormat->nChannels == 2) {
+			// SubFormat GUID follows WAVEFORMATEX + wValidBitsPerSample + dwChannelMask.
+			// For IEEE float, SubFormat.Data1 == 0x00000003 (KSDATAFORMAT_SUBTYPE_IEEE_FLOAT).
+			auto* ext = reinterpret_cast<WAVEFORMATEXTENSIBLE*> (mixFormat);
+			mixIsFloat32 = (ext->SubFormat.Data1 == 0x00000003);
+		}
+		fprintf (stdout, "PrintPiano VST3 Host mix format: tag=%u bits=%u ch=%u float32=%d\n",
+		         (unsigned)mixFormat->wFormatTag, (unsigned)mixFormat->wBitsPerSample,
+		         (unsigned)mixFormat->nChannels, (int)mixIsFloat32);
 
 		// Buffer duration: 3x block size in 100-nanosecond units.
 		LONGLONG bufferDuration = (LONGLONG)blockSize_ * 3 * 10000;
@@ -170,8 +193,8 @@ public:
 
 private:
 	void renderLoop () {
-		std::vector<float> buffer (blockSize_ * 2, 0.f);
 		while (running_) {
+			std::vector<float> buffer ((size_t)blockSize_ * 2, 0.f);
 			DWORD wait = WaitForSingleObject (event_, 100);
 			if (wait != WAIT_OBJECT_0) continue;
 
@@ -186,13 +209,27 @@ private:
 			BYTE* data = nullptr;
 			if (FAILED (render_->GetBuffer (framesToFill, &data))) continue;
 
-			// Render silence by default; plug-in output is mixed in below.
-			std::fill (buffer.begin (), buffer.end (), 0.f);
+			// Render plug-in output. The mix buffer is interleaved float, sized
+			// for a full block; framesToFill is always <= blockSize_.
+			if (host_) {
+				// Process every loaded instance (instruments and/or effects) and
+				// accumulate the result into the mix buffer. Input is zero: the
+				// browser app has no audio input source yet, so effects hear
+				// silence and instruments are driven purely by MIDI events.
+				host_->processAll (nullptr, buffer.data (), (int)framesToFill, 2);
+			}
 
-			// TODO: pump MIDI / process any loaded instrument here. For now we
-			// keep the output silent so the host can be validated head-less.
-			// The browser app sends note events; a full implementation would call
-			// host_->process() and mix the result. We leave a hook comment.
+			// Copy the mix into the WASAPI buffer. The render loop only writes
+			// when the device mix format is 32-bit float stereo (verified at
+			// start); otherwise it advances the buffer silently.
+			if (mixIsFloat32) {
+				float* dest = reinterpret_cast<float*> (data);
+				size_t copyFrames = (size_t)framesToFill * 2;
+				for (size_t i = 0; i < copyFrames; ++i) {
+					float v = buffer[i];
+					dest[i] = (v > 1.f) ? 1.f : ((v < -1.f) ? -1.f : v); // soft clip
+				}
+			}
 
 			if (FAILED (render_->ReleaseBuffer (framesToFill, 0))) break;
 		}
@@ -205,6 +242,7 @@ private:
 	std::thread thread_;
 	std::atomic<bool> running_{false};
 	int blockSize_ = 512;
+	bool mixIsFloat32 = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -244,7 +282,8 @@ void onClientMessage (const std::string& msg) {
 		int n = WideCharToMultiByte (CP_UTF8, 0, defaultDir.c_str (), -1,
 		            utf8, sizeof (utf8), nullptr, nullptr);
 		std::string dir = (n > 0) ? std::string (utf8, n - 1) : std::string (".");
-		if (jsonGetStr (msg, "path", path)) dir = path;
+		// Only override the default scan directory when a non-empty path is given.
+		if (jsonGetStr (msg, "path", path) && !path.empty ()) dir = path;
 		gHost.scan (dir);
 	} else if (type == "load") {
 		std::string path;
@@ -291,6 +330,10 @@ void onClientMessage (const std::string& msg) {
 
 int main (int argc, char** argv) {
 	using namespace printpiano;
+
+	// Unbuffered stdout so diagnostic lines appear immediately when the host
+	// is launched with output redirected to a log file.
+	setvbuf (stdout, nullptr, _IONBF, 0);
 
 	uint16_t port = 8765;
 	if (argc > 1) port = (uint16_t)atoi (argv[1]);

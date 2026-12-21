@@ -631,4 +631,32 @@ int VstHost::process (int id, const float* in, float* out, int numSamples, int n
 	return numChannels;
 }
 
+int VstHost::processAll (const float* in, float* mix, int numSamples, int numChannels) {
+	if (!mix || numSamples <= 0 || numChannels <= 0) return 0;
+	// Snapshot the instance list (id + shared_ptr) so process() can be called
+	// without re-locking impl_->mutex per instance.
+	std::vector<std::pair<int, std::shared_ptr<PluginInstance>>> snapshot;
+	{
+		std::lock_guard<std::mutex> g (impl_->mutex);
+		snapshot.reserve (impl_->instances.size ());
+		for (auto& [id, inst] : impl_->instances) {
+			if (inst && inst->active) snapshot.emplace_back (id, inst);
+		}
+	}
+	if (snapshot.empty ()) return 0;
+
+	// Process into the instance's own output buffer, then mix into @mix. This
+	// keeps the scratch buffer off the caller's stack and lets several
+	// instances accumulate (instruments and effects both add to the mix).
+	std::vector<float> scratch ((size_t)numSamples * numChannels, 0.f);
+	int done = 0;
+	for (auto& [id, inst] : snapshot) {
+		scratch.assign ((size_t)numSamples * numChannels, 0.f);
+		if (process (id, in, scratch.data (), numSamples, numChannels) == 0) continue;
+		for (size_t i = 0; i < scratch.size (); ++i) mix[i] += scratch[i];
+		++done;
+	}
+	return done;
+}
+
 } // namespace printpiano

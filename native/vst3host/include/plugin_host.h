@@ -114,6 +114,12 @@ public:
 	/// Returns the number of channels written, or 0 on failure.
 	int process (int id, const float* in, float* out, int numSamples, int numChannels);
 
+	/// Processes every loaded instance in a single call (called from the audio
+	/// render thread). Input @in and @mix (both interleaved float buffers of
+	/// numSamples * numChannels) must not alias; @mix is accumulated into.
+	/// Returns how many instances were processed.
+	int processAll (const float* in, float* mix, int numSamples, int numChannels);
+
 	/// Tear down everything (called on shutdown).
 	void shutdown ();
 

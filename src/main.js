@@ -741,14 +741,25 @@ function initVst3Bridge() {
         setStatus('vst3HostDisconnected');
         return;
       }
+      // Disable all VST3 controls while connecting so the user cannot
+      // trigger actions on a half-open bridge.
+      btnVst3Connect.disabled = true;
+      if (btnVst3Scan) btnVst3Scan.disabled = true;
+      if (vst3PluginSelect) vst3PluginSelect.disabled = true;
+      if (btnVst3Load) btnVst3Load.disabled = true;
+      if (btnVst3Editor) btnVst3Editor.disabled = true;
+      if (toggleVst3Use) toggleVst3Use.disabled = true;
       setStatus('vst3HostConnecting');
       const ok = await vst3.connect();
+      vst3.connected = ok;
       if (ok) {
         setStatus('vst3HostConnected');
         vst3.scan();
       } else {
         setStatus('vst3HostDisconnected');
       }
+      // Re-enable / update all controls based on the new connection state.
+      btnVst3Connect.disabled = false;
       updateVst3Ui();
     });
   }
