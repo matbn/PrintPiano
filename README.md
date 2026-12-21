@@ -31,6 +31,10 @@ Then open `http://localhost:8000`.
 3. **Calibrate** — click the four corners of the printed keyboard on the canvas (top-left → top-right → bottom-right → bottom-left, in that order).
 4. **Play** — touch the paper keys; the pressed keys light up and the current notes appear below.
 
+## Using a custom video
+
+Pick **Video file** and choose any clip where the printed keyboard is visible. For reliable calibration the keyboard should stay still and unobstructed in the camera view. A static clip works best — the sample video has a fixed camera and a stationary paper keyboard.
+
 ## Print the keyboard
 
 The printable keyboard is `assets/piano.png` (A4-friendly, landscape). Print it at 100% scale on a flat surface — the calibration step handles any perspective distortion, so paper curl or slight tilt is fine.
