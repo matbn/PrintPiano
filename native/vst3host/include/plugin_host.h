@@ -45,6 +45,10 @@ struct PluginInstance {
 	// SDK objects (owned, kept here so the header stays lightweight).
 	void* component = nullptr;     ///< Steinberg::Vst::IComponent*
 	void* controller = nullptr;    ///< Steinberg::Vst::IEditController*
+	/// Steinberg::Vst::PlugProvider*. Must stay alive for the instance's
+	/// lifetime: its destructor calls IPluginBase::terminate(), which removes
+	/// all busses and disconnects the controller.
+	void* provider = nullptr;
 	/// VST3::Hosting::Module::Ptr (std::shared_ptr<Module>) stored type-erased.
 	/// Keeping the shared_ptr alive keeps the plug-in's DLL loaded. Cast back
 	/// to std::shared_ptr<VST3::Hosting::Module> in the .cpp via reinterpret.
@@ -62,6 +66,7 @@ struct PluginInstance {
 	std::vector<Param> params;
 	// Editor window (native).
 	void* editorView = nullptr;  ///< Steinberg::IPlugView*
+	void* editorHwnd = nullptr;  ///< HWND of the top-level editor window
 	bool editorOpen = false;
 	// Per-instance audio processing state (VST3::HostProcessData*). Created on
 	// load, prepared on first process() call, destroyed on close. Owned here so
@@ -106,6 +111,10 @@ public:
 
 	/// Set a parameter (normalized 0..1) on instance @id.
 	void setParam (int id, int paramIndex, float value);
+
+	/// Set the sample rate used for plug-in setupProcessing() (from the audio
+	/// device mix format). Call before load(); default is 44100 Hz.
+	void setSampleRate (double sampleRate);
 
 	/// Open or close the native editor window for instance @id.
 	void setEditor (int id, bool open);

@@ -149,6 +149,10 @@ public:
 			auto* ext = reinterpret_cast<WAVEFORMATEXTENSIBLE*> (mixFormat);
 			mixIsFloat32 = (ext->SubFormat.Data1 == 0x00000003);
 		}
+		// Plug-ins must be configured at the device's actual sample rate,
+		// otherwise instruments render at the wrong pitch.
+		if (host_) host_->setSampleRate ((double)mixFormat->nSamplesPerSec);
+
 		fprintf (stdout, "PrintPiano VST3 Host mix format: tag=%u bits=%u ch=%u float32=%d\n",
 		         (unsigned)mixFormat->wFormatTag, (unsigned)mixFormat->wBitsPerSample,
 		         (unsigned)mixFormat->nChannels, (int)mixIsFloat32);
@@ -255,6 +259,49 @@ std::atomic<bool> gRunning{true};
 
 void sendJsonToClients (const std::string& json) { gWs.broadcast (json); }
 
+// ---------------------------------------------------------------------------
+// Main-thread dispatch for editor window commands.
+//
+// WebSocket messages arrive on per-client worker threads. Win32 window
+// ownership and the message pump live on the main thread, so editor open /
+// close requests are posted to a message-only window owned by the main
+// thread. Creating the editor HWND on a worker thread would leave it without
+// a message pump, and the window would die as soon as the browser disconnected.
+// ---------------------------------------------------------------------------
+HWND gDispatchHwnd = nullptr;
+
+LRESULT CALLBACK dispatchWndProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+	if (msg == WM_APP + 1) {
+		gHost.setEditor ((int)wParam, lParam != 0);
+		return 0;
+	}
+	if (msg == WM_APP + 2) {
+		gHost.close ((int)wParam);
+		return 0;
+	}
+	return DefWindowProcW (hwnd, msg, wParam, lParam);
+}
+
+void ensureDispatchWindow () {
+	WNDCLASSW wc{};
+	wc.lpfnWndProc = dispatchWndProc;
+	wc.hInstance = GetModuleHandleW (nullptr);
+	wc.lpszClassName = L"PrintPianoHostDispatch";
+	RegisterClassW (&wc);
+	gDispatchHwnd = CreateWindowExW (0, L"PrintPianoHostDispatch", L"", 0,
+	    0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandleW (nullptr), nullptr);
+}
+
+void postEditorCommand (int id, bool open) {
+	if (gDispatchHwnd)
+		PostMessageW (gDispatchHwnd, WM_APP + 1, (WPARAM)id, open ? 1 : 0);
+}
+
+void postCloseCommand (int id) {
+	if (gDispatchHwnd)
+		PostMessageW (gDispatchHwnd, WM_APP + 2, (WPARAM)id, 0);
+}
+
 void onClientMessage (const std::string& msg) {
 	std::string type;
 	if (!jsonGetStr (msg, "type", type)) return;
@@ -297,7 +344,7 @@ void onClientMessage (const std::string& msg) {
 		gHost.load (path, id);
 	} else if (type == "close") {
 		int id = -1;
-		if (jsonGetInt (msg, "id", id)) gHost.close (id);
+		if (jsonGetInt (msg, "id", id)) postCloseCommand (id);
 	} else if (type == "note") {
 		int id = -1, channel = 0, note = 0;
 		double velocity = 0.8;
@@ -320,7 +367,7 @@ void onClientMessage (const std::string& msg) {
 		std::string action;
 		jsonGetInt (msg, "id", id);
 		jsonGetStr (msg, "action", action);
-		if (id >= 0) gHost.setEditor (id, action == "open");
+		if (id >= 0) postEditorCommand (id, action == "open");
 	}
 }
 
@@ -340,6 +387,7 @@ int main (int argc, char** argv) {
 
 	gHost.setCallbacks ({ &sendJsonToClients, nullptr });
 	gWs.setTextHandler (&onClientMessage);
+	ensureDispatchWindow ();
 
 	if (!gWs.start (port)) {
 		fprintf (stderr, "Failed to start WebSocket server on port %u\n", port);

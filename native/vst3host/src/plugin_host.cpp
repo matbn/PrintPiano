@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -52,6 +53,33 @@ namespace {
 constexpr const char* kAudioEffectClass = "Audio Module Class";
 constexpr const char* kInstrumentClass = "Instrument Module Class";
 
+/// Per-window data stored in GWLP_USERDATA so the editor window's WndProc can
+/// route the user's close-button request back through VstHost::setEditor().
+struct EditorWindowData {
+	VstHost* host;
+	int id;
+};
+
+LRESULT CALLBACK editorWndProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+	if (msg == WM_CLOSE) {
+		auto* data = (EditorWindowData*)GetWindowLongPtrW (hwnd, GWLP_USERDATA);
+		if (data && data->host && data->id > 0) {
+			// Detach the plug-in view and destroy the window via the normal
+			// editor-close path (runs on this same UI thread).
+			data->host->setEditor (data->id, false);
+			return 0;
+		}
+		DestroyWindow (hwnd);
+		return 0;
+	}
+	if (msg == WM_NCDESTROY) {
+		auto* data = (EditorWindowData*)GetWindowLongPtrW (hwnd, GWLP_USERDATA);
+		SetWindowLongPtrW (hwnd, GWLP_USERDATA, 0);
+		delete data;
+	}
+	return DefWindowProcW (hwnd, msg, wParam, lParam);
+}
+
 /// Registers the host's top-level editor window class (once). Returns the class
 /// atom, or 0 on failure. A dedicated class (not the system "EDIT") is required
 /// so the plug-in's child view receives the full window surface.
@@ -62,7 +90,7 @@ ATOM ensureEditorClass () {
 	wc.cbSize = sizeof (wc);
 	wc.style = CS_HREDRAW | CS_VREDRAW;
 	wc.hInstance = GetModuleHandle (nullptr);
-	wc.lpfnWndProc = DefWindowProcW;
+	wc.lpfnWndProc = editorWndProc;
 	wc.hCursor = LoadCursor (nullptr, IDC_ARROW);
 	wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
 	wc.lpszClassName = L"PrintPianoVst3Editor";
@@ -144,15 +172,26 @@ struct VstHost::Impl {
 	std::map<int, std::deque<Event>> midiQueues;
 
 	Vst::HostApplication* hostApp = nullptr;
+	double sampleRate = 44100.0;
 
 	~Impl () {
 		for (auto& [id, inst] : instances) {
 			if (inst->editorView) {
+				((IPlugView*)inst->editorView)->setFrame (nullptr);
 				((IPlugView*)inst->editorView)->removed ();
 				((IPlugView*)inst->editorView)->release ();
+				inst->editorView = nullptr;
+			}
+			if (inst->editorHwnd) {
+				DestroyWindow ((HWND)inst->editorHwnd);
+				inst->editorHwnd = nullptr;
 			}
 			if (inst->controller) ((IEditController*)inst->controller)->release ();
 			if (inst->component) ((IComponent*)inst->component)->release ();
+			if (inst->provider) {
+				delete (Vst::PlugProvider*)inst->provider;
+				inst->provider = nullptr;
+			}
 			// inst->module is a std::shared_ptr<void> wrapping the Module::Ptr;
 			// it releases the plug-in DLL automatically when reset. Do NOT call
 			// module->release() — VST3::Hosting::Module has no manual ref-counting.
@@ -172,6 +211,10 @@ VstHost::~VstHost () { shutdown (); }
 void VstHost::shutdown () {
 	PluginContextFactory::instance ().setPluginContext (nullptr);
 	impl_.reset ();
+}
+
+void VstHost::setSampleRate (double sampleRate) {
+	if (sampleRate > 0.0) impl_->sampleRate = sampleRate;
 }
 
 // ---------------------------------------------------------------------------
@@ -242,16 +285,33 @@ int VstHost::load (const std::string& path, int /*classId*/) {
 
 	IComponent* component = nullptr;
 	IEditController* controller = nullptr;
+	Vst::PlugProvider* provider = nullptr; // kept alive for the instance lifetime
 	PluginInfo info;
 	info.path = path;
 
 	for (auto& classInfo : factory.classInfos ()) {
 		std::string cat = classInfo.category ();
 		if (cat != kAudioEffectClass && cat != kInstrumentClass) continue;
-		Vst::PlugProvider provider (factory, classInfo, true);
-		if (!provider.initialize ()) continue;
-		component = provider.getComponent ();
-		controller = provider.getController ();
+		// PlugProvider must be heap-allocated and stay alive while the instance
+		// is in use: its destructor calls IPluginBase::terminate(), which removes
+		// all busses and disconnects the controller. A stack-scoped provider
+		// would tear the plug-in down as soon as this loop iteration ends.
+		auto* candidate = new Vst::PlugProvider (factory, classInfo, true);
+		if (!candidate->initialize ()) {
+			delete candidate;
+			continue;
+		}
+		component = candidate->getComponent ();
+		controller = candidate->getController ();
+		if (!component || !controller) {
+			if (component) component->release ();
+			if (controller) controller->release ();
+			delete candidate;
+			component = nullptr;
+			controller = nullptr;
+			continue;
+		}
+		provider = candidate;
 		info.name = classInfo.name ();
 		info.vendor = classInfo.vendor ();
 		info.category = classInfo.category ();
@@ -272,11 +332,11 @@ int VstHost::load (const std::string& path, int /*classId*/) {
 	inst->info = info;
 	inst->component = component;
 	inst->controller = controller;
-	// Keep the module DLL alive independently of the PlugProvider scope:
-	// store the shared_ptr (Module is ref-counted via std::shared_ptr, NOT
-	// a manual addRef/release). The provider went out of scope above but the
-	// component/controller still reference the module; holding the shared_ptr
-	// here guarantees the DLL stays loaded until the instance is closed.
+	inst->provider = provider;
+	// Keep the module DLL loaded for the lifetime of the instance: store the
+	// shared_ptr (Module is ref-counted via std::shared_ptr, NOT a manual
+	// addRef/release). The PlugProvider and the live plug-in objects refer
+	// into the module, so the module must outlive the instance.
 	inst->module = module;
 
 	IComponent* comp = component;
@@ -288,6 +348,7 @@ int VstHost::load (const std::string& path, int /*classId*/) {
 	// getBusInfo. A simple instrument has one event-input bus.
 	int eventInBuses = comp->getBusCount (Vst::kEvent, Vst::kInput);
 	info.isInstrument = eventInBuses > 0;
+	inst->info.isInstrument = info.isInstrument;
 
 	int audioIn = comp->getBusCount (Vst::kAudio, Vst::kInput);
 	int audioOut = comp->getBusCount (Vst::kAudio, Vst::kOutput);
@@ -304,7 +365,7 @@ int VstHost::load (const std::string& path, int /*classId*/) {
 	FUnknownPtr<IAudioProcessor> processor = comp;
 	if (processor) {
 		ProcessSetup setup{};
-		setup.sampleRate = 44100.0;
+		setup.sampleRate = impl_->sampleRate;
 		setup.symbolicSampleSize = kSample32;
 		setup.maxSamplesPerBlock = 512;
 		setup.processMode = kRealtime;
@@ -332,7 +393,7 @@ int VstHost::load (const std::string& path, int /*classId*/) {
 	j << "{\"type\":\"loaded\",\"id\":" << id
 	  << ",\"name\":\"" << jsonEscape (info.name) << "\""
 	  << ",\"vendor\":\"" << jsonEscape (info.vendor) << "\""
-	  << ",\"sampleRate\":44100.0"
+	  << ",\"sampleRate\":" << impl_->sampleRate
 	  << ",\"blockSize\":512"
 	  << ",\"isInstrument\":" << (info.isInstrument ? "true" : "false")
 	  << ",\"params\":[]}";
@@ -355,9 +416,16 @@ void VstHost::close (int id) {
 	}
 
 	if (inst->editorView) {
+		((IPlugView*)inst->editorView)->setFrame (nullptr);
 		((IPlugView*)inst->editorView)->removed ();
 		((IPlugView*)inst->editorView)->release ();
 		inst->editorView = nullptr;
+	}
+	inst->editorOpen = false;
+	if (inst->editorHwnd) {
+		HWND hwnd = (HWND)inst->editorHwnd;
+		inst->editorHwnd = nullptr;
+		DestroyWindow (hwnd);
 	}
 	if (inst->hostProcessData) {
 		((Vst::HostProcessData*)inst->hostProcessData)->unprepare ();
@@ -377,6 +445,12 @@ void VstHost::close (int id) {
 		((IComponent*)inst->component)->release ();
 	}
 	if (inst->controller) ((IEditController*)inst->controller)->release ();
+	// Destroy the PlugProvider last: its destructor terminates the plug-in and
+	// releases its own component/controller references.
+	if (inst->provider) {
+		delete (Vst::PlugProvider*)inst->provider;
+		inst->provider = nullptr;
+	}
 	// inst->module is a std::shared_ptr (VST3::Hosting::Module::Ptr); it releases
 	// the module automatically when the PluginInstance is destroyed. Do NOT call
 	// module->release() (Module has no manual ref-counting).
@@ -453,7 +527,12 @@ void VstHost::setEditor (int id, bool open) {
 			v->removed ();
 			v->release ();
 			inst->editorView = nullptr;
-			inst->editorOpen = false;
+		}
+		inst->editorOpen = false;
+		if (inst->editorHwnd) {
+			HWND hwnd = (HWND)inst->editorHwnd;
+			inst->editorHwnd = nullptr;
+			DestroyWindow (hwnd);
 		}
 		std::ostringstream j;
 		j << "{\"type\":\"editor\",\"id\":" << id << ",\"state\":\"closed\"}";
@@ -505,6 +584,11 @@ void VstHost::setEditor (int id, bool open) {
 		return;
 	}
 
+	// Remember which instance owns this window so WM_CLOSE (the user clicking
+	// the X button) can route through setEditor() and detach the view cleanly.
+	SetWindowLongPtrW (hwnd, GWLP_USERDATA, (LONG_PTR)new EditorWindowData { this, id });
+	inst->editorHwnd = hwnd;
+
 	// Provide a plug frame so the plug-in can request resizes. setFrame MUST be
 	// called before attached() (the editorhost does this). The frame is an
 	// IPlugFrame; we addRef it (setFrame addRefs internally) and release our
@@ -519,6 +603,7 @@ void VstHost::setEditor (int id, bool open) {
 		view->setFrame (nullptr);
 		view->removed ();
 		view->release ();
+		inst->editorHwnd = nullptr;
 		DestroyWindow (hwnd);
 		std::ostringstream j;
 		j << "{\"type\":\"editor\",\"id\":" << id << ",\"state\":\"unavailable\"}";
@@ -526,9 +611,13 @@ void VstHost::setEditor (int id, bool open) {
 		return;
 	}
 
-	// Resize the host window to fit the editor.
+	// Resize the host window so the client area matches the editor size.
 	if (rect.getWidth () > 0 && rect.getHeight () > 0) {
-		MoveWindow (hwnd, 0, 0, rect.getWidth (), rect.getHeight (), TRUE);
+		RECT wr = { 0, 0, rect.getWidth (), rect.getHeight () };
+		AdjustWindowRect (&wr, WS_OVERLAPPEDWINDOW, FALSE);
+		MoveWindow (hwnd, 100, 100, wr.right - wr.left, wr.bottom - wr.top, TRUE);
+		// Let the view know about its final size (VSTGUI editors depend on this).
+		view->onSize (&rect);
 	}
 
 	inst->editorView = view;
