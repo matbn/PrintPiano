@@ -1,0 +1,11 @@
+# Local orchestration / agent session artifacts (temporary, not part of the project)
+.orch/
+.zwork/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# OS / editor junk
+Thumbs.db
+.DS_Store

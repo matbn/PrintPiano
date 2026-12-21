@@ -1,0 +1,225 @@
+/* ============================================================
+   PrintPiano — AR paper piano, dark theme
+   No external dependencies (pure CSS)
+   ============================================================ */
+
+/* Basic reset */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* Page body: dark background, light text */
+body {
+  background-color: #111;
+  color: #eee;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.5rem 1rem;
+  gap: 1.25rem;
+}
+
+/* Header */
+header {
+  text-align: center;
+  max-width: 960px;
+}
+
+header h1 {
+  font-size: 1.6rem;
+  letter-spacing: 0.02em;
+}
+
+/* Setup hint line: muted and smaller */
+header .hint {
+  margin-top: 0.5rem;
+  color: #8a8a8a;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+/* Main area */
+main {
+  width: 100%;
+  max-width: 960px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* Canvas stage: centered block with rounded border */
+.stage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+#scene {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  background-color: #000;
+  border: 1px solid #2e2e2e;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+/* Crosshair cursor while collecting calibration corners */
+#scene.calibrating {
+  cursor: crosshair;
+}
+
+/* Toolbar: flex row that wraps on narrow screens */
+.toolbar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background-color: #1b1b1b;
+  border: 1px solid #262626;
+  border-radius: 10px;
+}
+
+/* Base button style */
+.btn {
+  background-color: #2b2b2b;
+  color: #eee;
+  border: 1px solid #444;
+  border-radius: 8px;
+  padding: 0.5rem 1rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn:hover:not(:disabled) {
+  background-color: #3a3a3a;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Start = accent */
+.btn-start {
+  background-color: #1f6feb;
+  border-color: #2f7ff5;
+  color: #fff;
+  font-weight: 600;
+}
+
+.btn-start:hover:not(:disabled) {
+  background-color: #2f7ff5;
+}
+
+/* Stop = neutral */
+.btn-stop {
+  background-color: #2b2b2b;
+  border-color: #4a4a4a;
+  color: #ddd;
+}
+
+/* Calibrate = secondary (outlined accent) */
+.btn-calibrate {
+  background-color: transparent;
+  border-color: #6cf;
+  color: #6cf;
+}
+
+.btn-calibrate:hover:not(:disabled) {
+  background-color: rgba(102, 204, 255, 0.12);
+}
+
+/* Visible focus for keyboard navigation */
+.btn:focus-visible,
+.toolbar input:focus-visible,
+.toolbar select:focus-visible {
+  outline: 3px solid #6cf;
+  outline-offset: 2px;
+}
+
+/* Sensitivity slider label */
+.sens-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: #ccc;
+}
+
+#sens {
+  accent-color: #6cf;
+  cursor: pointer;
+}
+
+/* Language select */
+.lang-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: #ccc;
+}
+
+#lang-select {
+  background-color: #2b2b2b;
+  color: #eee;
+  border: 1px solid #444;
+  border-radius: 8px;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+/* Status line */
+.status {
+  font-size: 0.9rem;
+  color: #9a9a9a;
+  text-align: center;
+  min-height: 1.2em;
+}
+
+/* Currently playing notes */
+.now-playing {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #6cf;
+  text-align: center;
+  min-width: 3ch;
+  min-height: 1.3em;
+}
+
+/* Footer */
+footer {
+  margin-top: auto;
+  padding-top: 1rem;
+  font-size: 0.8rem;
+  color: #777;
+  text-align: center;
+}
+
+/* Adjustments for small screens */
+@media (max-width: 600px) {
+  header h1 {
+    font-size: 1.3rem;
+  }
+
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn {
+    width: 100%;
+  }
+}

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PrintPiano — AR Paper Piano</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Page header -->
+  <header>
+    <h1 data-i18n="appTitle">PrintPiano — AR Paper Piano</h1>
+    <p class="hint" data-i18n="hintSetup">
+      Place the printed keyboard under the camera, click Calibrate, click the 4 corners of the
+      printed keyboard (top-left, top-right, bottom-right, bottom-left), then play by touching
+      the paper keys.
+    </p>
+  </header>
+
+  <!-- Main area: hidden video + visible canvas -->
+  <main>
+    <!-- Camera video: never displayed directly; used as the canvas source -->
+    <video id="cam" playsinline autoplay muted style="display:none"></video>
+
+    <!-- Canvas: camera feed + warped virtual keyboard overlay -->
+    <div class="stage">
+      <canvas id="scene" width="960" height="540"
+              aria-label="Paper piano area"
+              data-i18n-attr="aria-label:canvasLabel"></canvas>
+    </div>
+
+    <!-- Toolbar -->
+    <section class="toolbar" aria-label="PrintPiano controls">
+      <button id="btn-start" type="button" class="btn btn-start"
+              data-i18n="btnStart"
+              data-i18n-attr="title:btnStart">Start</button>
+
+      <button id="btn-stop" type="button" class="btn btn-stop" disabled
+              data-i18n="btnStop"
+              data-i18n-attr="title:btnStop">Stop</button>
+
+      <button id="btn-calibrate" type="button" class="btn btn-calibrate" disabled
+              data-i18n="btnCalibrate"
+              data-i18n-attr="title:btnCalibrate">Calibrate</button>
+
+      <label class="source-label" for="source-select">
+        <span data-i18n="sourceLabel">Source</span>
+        <select id="source-select">
+          <option value="camera" data-i18n="sourceCamera" selected>Camera</option>
+          <option value="video" data-i18n="sourceVideoFile">Video file</option>
+        </select>
+      </label>
+
+      <label class="file-label" id="video-file-label" hidden>
+        <span data-i18n="videoFileLabel">Pick video</span>
+        <input id="video-file" type="file" accept="video/*">
+      </label>
+
+      <button id="btn-sample" type="button" class="btn"
+              data-i18n="btnSample"
+              data-i18n-attr="title:btnSample">Load sample video</button>
+
+      <label class="tracking-label" for="toggle-tracking">
+        <input id="toggle-tracking" type="checkbox" checked>
+        <span data-i18n="trackingLabel">Show tracking</span>
+      </label>
+
+      <label class="sens-label" for="sens">
+        <span data-i18n="sensLabel">Sensitivity</span>
+        <input id="sens" type="range" min="0" max="1" step="0.05" value="0.5">
+      </label>
+
+      <label class="lang-label" for="lang-select">
+        <span data-i18n="langLabel">Language</span>
+        <select id="lang-select">
+          <option value="en" selected>English</option>
+          <option value="pt">Português</option>
+        </select>
+      </label>
+    </section>
+
+    <!-- Status readouts (text is set by src/main.js through t()) -->
+    <p id="status" class="status" role="status">Click Start</p>
+    <p id="now-playing" class="now-playing" aria-live="polite">—</p>
+  </main>
+
+  <!-- Footer -->
+  <footer>
+    <p data-i18n="footerCredit">MediaPipe (Apache-2.0) · Web Audio</p>
+  </footer>
+
+  <!-- Application logic -->
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
