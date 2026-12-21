@@ -1,0 +1,18 @@
+{
+  "hello": "{\"type\":\"hello\",\"host\":\"printpiano-vst3-host\",\"version\":\"1\"}",
+  "loaded": "{\"type\":\"loaded\",\"id\":5,\"name\":\"TestSine\",\"vendor\":\"PrintPiano\",\"sampleRate\":48000,\"blockSize\":512,\"isInstrument\":true,\"params\":[]}",
+  "mix_format": {
+    "rate": 48000,
+    "channels": 2,
+    "bits": 32,
+    "tag": 65534
+  },
+  "plugin_id": 5,
+  "baseline_rms": 0.0,
+  "note_rms": 0.13359573483467102,
+  "peak": 0.399993896484375,
+  "dominant_freq_hz": 439.9181617626564,
+  "baseline_dominant_freq_hz": 30.76171875,
+  "expected_freq_hz": 440.0,
+  "saved_wav": ".orch/audio_capture.wav"
+}

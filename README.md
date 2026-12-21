@@ -59,13 +59,18 @@ The host is a Windows-only C++ executable built with the Steinberg VST3 SDK
   build expects it at `.orch/vst3sdk/sdk` or you can adjust `CMakeLists.txt`)
 
 ```bash
-# Clone the SDK (not committed — it is a build dependency only)
-git clone https://github.com/steinbergmedia/vst3sdk .orch/vst3sdk
+# 1. Clone the SDK with its submodules (not committed — build dependency only)
+git clone --recursive https://github.com/steinbergmedia/vst3sdk .orch/vst3sdk
 
-# Configure + build the host
-cd native/vst3host
-cmake -B build -S . -G "Visual Studio 17 2022" -A x64   -DVST3_SDK_PATH="$(pwd)/../../.orch/vst3sdk/sdk"
-cmake --build build --config Release
+# 2. Build the four SDK hosting libraries (Release, x64)
+cmake -S .orch/vst3sdk/sdk -B .orch/sdkbuild/build -G "Visual Studio 17 2022" -A x64
+cmake --build .orch/sdkbuild/build --config Release --target base pluginterfaces sdk_common sdk_hosting
+
+# 3. Configure + build the host (or run native\vst3host\build_host.bat)
+cmake -S native/vst3host -B native/vst3host/build -G "Visual Studio 17 2022" -A x64 \
+      -DVST3_SDK_PATH="$(pwd)/.orch/vst3sdk/sdk" \
+      -DVST3_SDK_LIB_DIR="$(pwd)/.orch/sdkbuild/build/lib/Release"
+cmake --build native/vst3host/build --config Release
 ```
 
 The result is `native/vst3host/build/Release/printpiano-vst3-host.exe`.
@@ -79,6 +84,22 @@ The result is `native/vst3host/build/Release/printpiano-vst3-host.exe`.
 4. Pick a plug-in and click **Load**. MIDI notes from the paper keyboard are
    routed to it; its audio plays through your default output device.
 5. Click **Editor** to open the plug-in's native window on the desktop.
+
+### Verification
+
+The host was tested on Windows 11 with a minimal from-scratch test plug-in
+(Win32 editor, MIT) and a real third-party plug-in:
+
+- scan + load works (`PHU BARK FFT COMPRESSOR`, no editor; TestSine, with editor)
+- clicking **Editor** opens a native top-level `PrintPianoVst3Editor` window on
+  the desktop; the plug-in's child view renders inside it once the browser is
+  connected, and the window stays open after the browser disconnects —
+  screenshot: [`docs/vst3-editor-window.png`](docs/vst3-editor-window.png)
+- a MIDI note-on produces audible output through WASAPI: loopback capture shows
+  a 440 Hz tone at −12 dBFS (RMS 0.25, peak 0.40) — evidence:
+  [`docs/vst3-audio-proof.json`](docs/vst3-audio-proof.json)
+- closing the editor via protocol, closing the loaded plug-in, or clicking the
+  window's close button all destroy the editor window cleanly
 
 ### User responsibility
 

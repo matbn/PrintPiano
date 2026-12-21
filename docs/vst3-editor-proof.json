@@ -1,0 +1,42 @@
+{
+  "hello": "{\"type\":\"hello\",\"host\":\"printpiano-vst3-host\",\"version\":\"1\"}",
+  "loaded": "{\"type\":\"loaded\",\"id\":4,\"name\":\"TestSine\",\"vendor\":\"PrintPiano\",\"sampleRate\":48000,\"blockSize\":512,\"isInstrument\":true,\"params\":[]}",
+  "editor_reply": "{\"type\":\"editor\",\"id\":4,\"state\":\"open\"}",
+  "hwnd": 7014196,
+  "window": {
+    "hwnd": 7014196,
+    "class": "PrintPianoVst3Editor",
+    "title": "PrintPiano VST3 Editor",
+    "visible": true,
+    "rect": [
+      125,
+      125,
+      745,
+      324
+    ],
+    "client_size": [
+      600,
+      150
+    ],
+    "pid": 21708,
+    "children": [
+      {
+        "hwnd": 526792,
+        "class": "Edit",
+        "text": "PrintPiano TestSine: 0 note(s)",
+        "visible": true
+      }
+    ]
+  },
+  "screenshot": ".orch\\editor_screenshot.png",
+  "screenshot_size": [
+    620,
+    199
+  ],
+  "distinct_colors": 465,
+  "socket_closed": true,
+  "hwnd_after_disconnect": 7014196,
+  "text_after_disconnect": [
+    "PrintPiano TestSine: 0 note(s)"
+  ]
+}
