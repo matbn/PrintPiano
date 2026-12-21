@@ -16,6 +16,7 @@ import { PianoSynth } from './audio.js';
 import { computeHomography, applyH, invertH } from './homography.js';
 import { PaperCalibration } from './calibration.js';
 import { initI18n, t, getLang, setLang, applyToDom } from './i18n.js';
+import { Vst3Bridge } from './vst3_bridge.js';
 
 // ---------------------------------------------------------------------------
 // DOM references (every lookup is guarded)
@@ -35,6 +36,12 @@ const videoFileInput = document.getElementById('video-file');
 const videoFileLabel = document.getElementById('video-file-label');
 const btnSample = document.getElementById('btn-sample');
 const trackingToggle = document.getElementById('toggle-tracking');
+const btnVst3Connect = document.getElementById('btn-vst3-connect');
+const btnVst3Scan = document.getElementById('btn-vst3-scan');
+const vst3PluginSelect = document.getElementById('vst3-plugin-select');
+const btnVst3Load = document.getElementById('btn-vst3-load');
+const btnVst3Editor = document.getElementById('btn-vst3-editor');
+const toggleVst3Use = document.getElementById('toggle-vst3-use');
 
 // ---------------------------------------------------------------------------
 // Global application state
@@ -525,8 +532,8 @@ function processHands(hands, videoW, videoH, cw, ch, now) {
       const newMidi = newKey ? newKey.midi : null;
       const prevMidi = st.prevFingers[name] ?? null;
       if (newMidi !== prevMidi) {
-        if (prevMidi != null) synth.noteOff(prevMidi);
-        if (newMidi != null) synth.noteOn(newMidi);
+        if (prevMidi != null) { synth.noteOff(prevMidi); vst3Note(prevMidi, false); }
+        if (newMidi != null) { synth.noteOn(newMidi); vst3Note(newMidi, true); }
         if (newMidi != null) st.prevFingers[name] = newMidi;
         else delete st.prevFingers[name];
       }
@@ -558,7 +565,7 @@ function releaseAllNotes() {
   for (const st of handStates.values()) {
     for (const name of FINGER_ORDER) {
       const m = st.prevFingers[name];
-      if (m != null) synth.noteOff(m);
+      if (m != null) { synth.noteOff(m); vst3Note(m, false); }
     }
     st.prevFingers = {};
   }
@@ -660,6 +667,117 @@ function frame() {
   } else {
     setNowPlaying(t('nowPlayingNone'));
   }
+}
+
+// ---------------------------------------------------------------------------
+// VST3 host bridge (optional; the app falls back to the built-in synth)
+// ---------------------------------------------------------------------------
+const vst3 = new Vst3Bridge();
+let vst3Enabled = false;   // user opted to route notes to the VST3 instrument
+let vst3HasPlugin = false; // a VST3 instrument is loaded
+
+/** Updates the VST3 toolbar controls to match the current state. */
+function updateVst3Ui() {
+  if (btnVst3Scan) btnVst3Scan.disabled = !vst3.connected;
+  if (vst3PluginSelect) vst3PluginSelect.disabled = !vst3.connected || vst3.plugins.length === 0;
+  if (btnVst3Load) btnVst3Load.disabled = !vst3.connected || !vst3PluginSelect || vst3PluginSelect.value === '';
+  if (btnVst3Editor) btnVst3Editor.disabled = !vst3HasPlugin;
+  if (toggleVst3Use) {
+    toggleVst3Use.disabled = !vst3HasPlugin;
+    if (!vst3HasPlugin) toggleVst3Use.checked = false;
+  }
+  if (btnVst3Connect) btnVst3Connect.textContent = vst3.connected ? t('vst3Disconnect') : t('vst3Connect');
+}
+
+/** Repopulates the plugin <select> from the latest scan. */
+function refreshVst3Select() {
+  if (!vst3PluginSelect) return;
+  vst3PluginSelect.innerHTML = '';
+  for (const p of vst3.plugins) {
+    const opt = document.createElement('option');
+    opt.value = String(p.id);
+    opt.textContent = `${p.name} (${p.vendor})${p.isInstrument ? ' *' : ''}`;
+    vst3PluginSelect.appendChild(opt);
+  }
+}
+
+/** Wires the bridge events to UI + note routing. Called once at startup. */
+function initVst3Bridge() {
+  vst3.on('scan', (plugins) => {
+    refreshVst3Select();
+    updateVst3Ui();
+    setStatus(plugins.length ? 'vst3PluginsFound' : 'vst3NoPlugins', { count: plugins.length });
+  });
+  vst3.on('loaded', (info) => {
+    vst3HasPlugin = true;
+    vst3Enabled = true;
+    if (toggleVst3Use) toggleVst3Use.checked = true;
+    updateVst3Ui();
+    setStatus('vst3Loaded', { name: info.name || '' });
+  });
+  vst3.on('closed', () => {
+    vst3HasPlugin = false;
+    vst3Enabled = false;
+    updateVst3Ui();
+    setStatus('vst3PluginClosed');
+  });
+  vst3.on('editor', (msg) => {
+    if (msg.state === 'unavailable') setStatus('vst3EditorUnavailable');
+  });
+  vst3.on('error', (msg) => {
+    setStatus('vst3HostError', { message: msg.message || '' });
+  });
+  vst3.on('disconnected', () => {
+    vst3.connected = false;
+    updateVst3Ui();
+  });
+
+  if (btnVst3Connect) {
+    btnVst3Connect.addEventListener('click', async () => {
+      if (vst3.connected) {
+        vst3.close();
+        vst3.connected = false;
+        updateVst3Ui();
+        setStatus('vst3HostDisconnected');
+        return;
+      }
+      setStatus('vst3HostConnecting');
+      const ok = await vst3.connect();
+      if (ok) {
+        setStatus('vst3HostConnected');
+        vst3.scan();
+      } else {
+        setStatus('vst3HostDisconnected');
+      }
+      updateVst3Ui();
+    });
+  }
+  if (btnVst3Scan) btnVst3Scan.addEventListener('click', () => vst3.scan());
+  if (vst3PluginSelect) {
+    vst3PluginSelect.addEventListener('change', updateVst3Ui);
+  }
+  if (btnVst3Load) {
+    btnVst3Load.addEventListener('click', () => {
+      if (!vst3PluginSelect || vst3PluginSelect.value === '') return;
+      const id = Number(vst3PluginSelect.value);
+      const plugin = vst3.plugins.find((p) => p.id === id);
+      if (plugin) vst3.load(plugin.path);
+    });
+  }
+  if (btnVst3Editor) {
+    btnVst3Editor.addEventListener('click', () => vst3.setEditor(true));
+  }
+  if (toggleVst3Use) {
+    toggleVst3Use.addEventListener('change', () => {
+      vst3Enabled = toggleVst3Use.checked && vst3HasPlugin;
+    });
+  }
+  updateVst3Ui();
+}
+
+/** Routes a note-on/off to the VST3 instrument when enabled. */
+function vst3Note(midi, gate) {
+  if (vst3Enabled && vst3HasPlugin) vst3.note(midi, gate);
 }
 
 // ---------------------------------------------------------------------------
@@ -841,6 +959,7 @@ if (langSelect) {
 initI18n();
 applyToDom();
 setSourceUi();
+initVst3Bridge();
 resizeCanvas();
 setStatus('statusClickStart');
 setNowPlaying(t('nowPlayingNone'));

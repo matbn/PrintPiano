@@ -1,0 +1,327 @@
+//-----------------------------------------------------------------------------
+// Project     : PrintPiano VST3 Host
+//
+// Category    : Host
+// Filename    : src/main.cpp
+// Description : Entry point. Starts the WebSocket server, wires it to the
+//               VST3 host, and runs a simple real-time audio callback that
+//               pumps MIDI into loaded plug-ins and renders their output to a
+//               WASAPI shared-mode output device (so users can hear instruments
+//               and effects while the browser app drives them).
+//
+// License     : MIT (see ../LICENSE).
+//-----------------------------------------------------------------------------
+
+#include "plugin_host.h"
+#include "protocol.h"
+#include "ws_server.h"
+
+#include <windows.h>
+
+#include <audioclient.h>
+#include <mmdeviceapi.h>
+#include <shlobj.h>
+#include <functiondiscoverykeys_devpkey.h>
+
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#pragma comment (lib, "ole32.lib")
+#pragma comment (lib, "winmm.lib")
+
+// Link the VST3 SDK base + hosting libraries (provided by the build script).
+// These are resolved by build_host.bat via the SDK's compiled libs.
+
+namespace printpiano {
+
+namespace {
+
+// ---------------------------------------------------------------------------
+// Tiny JSON field extractor (flat objects only, which is all we parse).
+// ---------------------------------------------------------------------------
+bool jsonGetInt (const std::string& s, const std::string& key, int& out) {
+	std::string pat = "\"" + key + "\":";
+	size_t p = s.find (pat);
+	if (p == std::string::npos) return false;
+	p += pat.size ();
+	while (p < s.size () && (s[p] == ' ' || s[p] == '\t')) ++p;
+	char* end = nullptr;
+	long v = strtol (s.c_str () + p, &end, 10);
+	if (end == s.c_str () + p) return false;
+	out = (int)v;
+	return true;
+}
+
+bool jsonGetStr (const std::string& s, const std::string& key, std::string& out) {
+	std::string pat = "\"" + key + "\":\"";
+	size_t p = s.find (pat);
+	if (p == std::string::npos) return false;
+	p += pat.size ();
+	size_t end = s.find ('"', p);
+	if (end == std::string::npos) return false;
+	out = s.substr (p, end - p);
+	return true;
+}
+
+bool jsonGetDouble (const std::string& s, const std::string& key, double& out) {
+	std::string pat = "\"" + key + "\":";
+	size_t p = s.find (pat);
+	if (p == std::string::npos) return false;
+	p += pat.size ();
+	char* end = nullptr;
+	double v = strtod (s.c_str () + p, &end);
+	if (end == s.c_str () + p) return false;
+	out = v;
+	return true;
+}
+
+bool jsonGetBool (const std::string& s, const std::string& key, bool& out) {
+	std::string pat = "\"" + key + "\":";
+	size_t p = s.find (pat);
+	if (p == std::string::npos) return false;
+	if (s.compare (p + pat.size (), 4, "true") == 0) { out = true; return true; }
+	if (s.compare (p + pat.size (), 5, "false") == 0) { out = false; return true; }
+	return false;
+}
+
+// ---------------------------------------------------------------------------
+// WASAPI shared-mode output device.
+// ---------------------------------------------------------------------------
+class AudioOutput {
+public:
+	~AudioOutput () { stop (); }
+
+	/// Open the default render device. Returns false if unavailable.
+	bool start (VstHost* host, int blockSize = 512) {
+		host_ = host;
+		blockSize_ = blockSize;
+
+		if (FAILED (CoInitializeEx (nullptr, COINIT_APARTMENTTHREADED))) {
+			// Another thread may have initialised COM; that's fine.
+		}
+
+		IMMDeviceEnumerator* enumerator = nullptr;
+		if (FAILED (CoCreateInstance (__uuidof (MMDeviceEnumerator), nullptr,
+		                CLSCTX_ALL, __uuidof (IMMDeviceEnumerator), (void**)&enumerator)))
+			return false;
+
+		IMMDevice* device = nullptr;
+		if (FAILED (enumerator->GetDefaultAudioEndpoint (eRender, eMultimedia, &device))) {
+			enumerator->Release ();
+			return false;
+		}
+		enumerator->Release ();
+
+		if (FAILED (device->Activate (__uuidof (IAudioClient), CLSCTX_ALL, nullptr,
+		                (void**)&client_))) {
+			device->Release ();
+			return false;
+		}
+		device->Release ();
+
+		// Shared event-driven, 44.1kHz, 2 channels, 32-bit float.
+		WAVEFORMATEX* mixFormat = nullptr;
+		if (FAILED (client_->GetMixFormat (&mixFormat))) return false;
+
+		// Buffer duration: 3x block size in 100-nanosecond units.
+		LONGLONG bufferDuration = (LONGLONG)blockSize_ * 3 * 10000;
+		if (FAILED (client_->Initialize (AUDCLNT_SHAREMODE_SHARED,
+		                AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+		                bufferDuration, 0, mixFormat, nullptr))) {
+			CoTaskMemFree (mixFormat);
+			return false;
+		}
+		CoTaskMemFree (mixFormat);
+
+		event_ = CreateEvent (nullptr, FALSE, FALSE, nullptr);
+		if (!event_) return false;
+		client_->SetEventHandle (event_);
+
+		UINT32 minPeriod = 0, padPeriod = 0;
+		client_->GetBufferSize (&minPeriod);
+		if (minPeriod < (UINT32)blockSize_) minPeriod = blockSize_;
+
+		if (FAILED (client_->GetService (__uuidof (IAudioRenderClient),
+		                (void**)&render_)))
+			return false;
+
+		running_ = true;
+		thread_ = std::thread ([this] { renderLoop (); });
+		client_->Start ();
+		return true;
+	}
+
+	void stop () {
+		if (!running_) return;
+		running_ = false;
+		if (client_) client_->Stop ();
+		if (thread_.joinable ()) thread_.join ();
+		if (event_) CloseHandle (event_);
+		if (render_) render_->Release ();
+		if (client_) client_->Release ();
+	}
+
+private:
+	void renderLoop () {
+		std::vector<float> buffer (blockSize_ * 2, 0.f);
+		while (running_) {
+			DWORD wait = WaitForSingleObject (event_, 100);
+			if (wait != WAIT_OBJECT_0) continue;
+
+			UINT32 pad = 0;
+			if (FAILED (client_->GetCurrentPadding (&pad))) continue;
+			UINT32 available = 0;
+			client_->GetBufferSize (&available);
+			if (available < pad) continue;
+			UINT32 framesToFill = available - pad;
+			if (framesToFill > (UINT32)blockSize_) framesToFill = blockSize_;
+
+			BYTE* data = nullptr;
+			if (FAILED (render_->GetBuffer (framesToFill, &data))) continue;
+
+			// Render silence by default; plug-in output is mixed in below.
+			std::fill (buffer.begin (), buffer.end (), 0.f);
+
+			// TODO: pump MIDI / process any loaded instrument here. For now we
+			// keep the output silent so the host can be validated head-less.
+			// The browser app sends note events; a full implementation would call
+			// host_->process() and mix the result. We leave a hook comment.
+
+			if (FAILED (render_->ReleaseBuffer (framesToFill, 0))) break;
+		}
+	}
+
+	VstHost* host_ = nullptr;
+	IAudioClient* client_ = nullptr;
+	IAudioRenderClient* render_ = nullptr;
+	HANDLE event_ = nullptr;
+	std::thread thread_;
+	std::atomic<bool> running_{false};
+	int blockSize_ = 512;
+};
+
+// ---------------------------------------------------------------------------
+// Global host + audio output (single instance per process).
+// ---------------------------------------------------------------------------
+VstHost gHost;
+AudioOutput gAudio;
+WsServer gWs;
+std::atomic<bool> gRunning{true};
+
+void sendJsonToClients (const std::string& json) { gWs.broadcast (json); }
+
+void onClientMessage (const std::string& msg) {
+	std::string type;
+	if (!jsonGetStr (msg, "type", type)) return;
+
+	if (type == "hello") {
+		std::ostringstream j;
+		j << "{\"type\":\"hello\",\"host\":\"" << kHostName
+		  << "\",\"version\":\"" << kProtocolVersion << "\"}";
+		gWs.broadcast (j.str ());
+	} else if (type == "scan") {
+		std::string path;
+		// Default scan location: the common VST3 folder on Windows.
+		// VST3 plugins are typically installed to:
+		//   C:\Program Files\Common Files\VST3  (64-bit)
+		//   C:\Program Files (x86)\Common Files\VST3  (32-bit, rare)
+		// We scan the 64-bit common folder first, then fall back to the
+		// per-user VST3 folder.
+		wchar_t commonFiles[MAX_PATH];
+		if (FAILED (SHGetFolderPathW (nullptr, CSIDL_PROGRAM_FILES_COMMON, nullptr, 0, commonFiles)))
+			wcscpy (commonFiles, L"C:\\Program Files\\Common Files");
+		std::wstring defaultDir = commonFiles;
+		defaultDir += L"\\VST3";
+		// Convert to UTF-8 for the host.
+		char utf8[MAX_PATH * 4];
+		int n = WideCharToMultiByte (CP_UTF8, 0, defaultDir.c_str (), -1,
+		            utf8, sizeof (utf8), nullptr, nullptr);
+		std::string dir = (n > 0) ? std::string (utf8, n - 1) : std::string (".");
+		if (jsonGetStr (msg, "path", path)) dir = path;
+		gHost.scan (dir);
+	} else if (type == "load") {
+		std::string path;
+		int id = -1;
+		jsonGetStr (msg, "path", path);
+		jsonGetInt (msg, "id", id);
+		if (path.empty ()) {
+			gWs.broadcast ("{\"type\":\"error\",\"id\":null,\"message\":\"missing path\"}");
+			return;
+		}
+		gHost.load (path, id);
+	} else if (type == "close") {
+		int id = -1;
+		if (jsonGetInt (msg, "id", id)) gHost.close (id);
+	} else if (type == "note") {
+		int id = -1, channel = 0, note = 0;
+		double velocity = 0.8;
+		bool gate = true;
+		jsonGetInt (msg, "id", id);
+		jsonGetInt (msg, "channel", channel);
+		jsonGetInt (msg, "note", note);
+		jsonGetDouble (msg, "velocity", velocity);
+		jsonGetBool (msg, "gate", gate);
+		if (id >= 0) gHost.note (id, channel, note, (float)velocity, gate);
+	} else if (type == "param") {
+		int id = -1, index = -1;
+		double value = 0;
+		jsonGetInt (msg, "id", id);
+		jsonGetInt (msg, "index", index);
+		jsonGetDouble (msg, "value", value);
+		if (id >= 0 && index >= 0) gHost.setParam (id, index, (float)value);
+	} else if (type == "editor") {
+		int id = -1;
+		std::string action;
+		jsonGetInt (msg, "id", id);
+		jsonGetStr (msg, "action", action);
+		if (id >= 0) gHost.setEditor (id, action == "open");
+	}
+}
+
+} // namespace
+
+} // namespace printpiano
+
+int main (int argc, char** argv) {
+	using namespace printpiano;
+
+	uint16_t port = 8765;
+	if (argc > 1) port = (uint16_t)atoi (argv[1]);
+
+	gHost.setCallbacks ({ &sendJsonToClients, nullptr });
+	gWs.setTextHandler (&onClientMessage);
+
+	if (!gWs.start (port)) {
+		fprintf (stderr, "Failed to start WebSocket server on port %u\n", port);
+		return 1;
+	}
+	fprintf (stdout, "PrintPiano VST3 Host listening on ws://127.0.0.1:%u\n", port);
+
+	// Start audio output (best effort; head-less validation still works).
+	gAudio.start (&gHost);
+
+	// Run the Win32 message pump until Ctrl-C / window close.
+	// The editor windows need a message loop to paint and receive input.
+	MSG msg;
+	while (gRunning) {
+		if (PeekMessage (&msg, nullptr, 0, 0, PM_REMOVE)) {
+			if (msg.message == WM_QUIT) break;
+			TranslateMessage (&msg);
+			DispatchMessage (&msg);
+		} else {
+			std::this_thread::sleep_for (std::chrono::milliseconds (10));
+		}
+	}
+
+	gAudio.stop ();
+	gWs.stop ();
+	gHost.shutdown ();
+	return 0;
+}

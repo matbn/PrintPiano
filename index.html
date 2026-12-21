@@ -79,6 +79,29 @@
       </label>
     </section>
 
+    <!-- VST3 plug-in host panel -->
+    <section class="vst3-panel" aria-label="VST3 plug-ins">
+      <div class="vst3-row">
+        <span class="vst3-title" data-i18n="vst3Label">VST3</span>
+        <button id="btn-vst3-connect" type="button" class="btn"
+                data-i18n="vst3Connect" data-i18n-attr="title:vst3Connect">Connect host</button>
+        <button id="btn-vst3-scan" type="button" class="btn" disabled
+                data-i18n="vst3Scan" data-i18n-attr="title:vst3Scan">Scan plugins</button>
+        <select id="vst3-plugin-select" disabled aria-label="VST3 plugin"></select>
+        <button id="btn-vst3-load" type="button" class="btn" disabled
+                data-i18n="vst3Load" data-i18n-attr="title:vst3Load">Load plugin</button>
+        <button id="btn-vst3-editor" type="button" class="btn" disabled
+                data-i18n="vst3Editor" data-i18n-attr="title:vst3Editor">Open editor</button>
+        <label class="vst3-use-label" for="toggle-vst3-use">
+          <input id="toggle-vst3-use" type="checkbox" disabled>
+          <span data-i18n="vst3UsePlugin">Use VST3 plugin instead of built-in synth</span>
+        </label>
+      </div>
+      <p class="vst3-disclaimer" data-i18n="vst3Responsibility">
+        Plugins you import are your responsibility. Make sure you have the rights to use them.
+      </p>
+    </section>
+
     <!-- Status readouts (text is set by src/main.js through t()) -->
     <p id="status" class="status" role="status">Click Start</p>
     <p id="now-playing" class="now-playing" aria-live="polite">—</p>

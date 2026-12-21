@@ -9,3 +9,7 @@ __pycache__/
 # OS / editor junk
 Thumbs.db
 .DS_Store
+
+# Build artifacts
+native/vst3host/build/
+native/vst3host/debug.log

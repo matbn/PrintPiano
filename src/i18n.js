@@ -38,7 +38,25 @@ export const STRINGS = {
       'Camera requires a secure context: open this page via http://localhost or HTTPS.',
     statusError: 'Error: {message}',
     nowPlayingNone: '—',
-    footerCredit: 'MediaPipe (Apache-2.0) · Web Audio'
+    footerCredit: 'MediaPipe (Apache-2.0) · Web Audio',
+    vst3Label: 'VST3',
+    vst3Connect: 'Connect host',
+    vst3Disconnect: 'Disconnect host',
+    vst3Scan: 'Scan plugins',
+    vst3Load: 'Load plugin',
+    vst3Editor: 'Open editor',
+    vst3HostDisconnected: 'VST3 host not connected. Start the native host and click Connect.',
+    vst3HostConnecting: 'Connecting to VST3 host...',
+    vst3HostConnected: 'VST3 host connected.',
+    vst3HostError: 'VST3 host error: {message}',
+    vst3NoPlugins: 'No VST3 plugins found.',
+    vst3PluginsFound: '{count} VST3 plugin(s) found.',
+    vst3Loaded: 'Loaded VST3 plugin: {name}',
+    vst3PluginClosed: 'VST3 plugin closed.',
+    vst3EditorUnavailable: 'This plugin has no editor window.',
+    vst3Responsibility:
+      'Plugins you import are your responsibility. Make sure you have the rights to use them.',
+    vst3UsePlugin: 'Use VST3 plugin instead of built-in synth'
   },
   pt: {
     appTitle: 'PrintPiano — Piano de Papel em RA',
@@ -69,7 +87,25 @@ export const STRINGS = {
       'A câmera exige um contexto seguro: abra esta página via http://localhost ou HTTPS.',
     statusError: 'Erro: {message}',
     nowPlayingNone: '—',
-    footerCredit: 'MediaPipe (Apache-2.0) · Web Audio'
+    footerCredit: 'MediaPipe (Apache-2.0) · Web Audio',
+    vst3Label: 'VST3',
+    vst3Connect: 'Conectar host',
+    vst3Disconnect: 'Desconectar host',
+    vst3Scan: 'Procurar plugins',
+    vst3Load: 'Carregar plugin',
+    vst3Editor: 'Abrir editor',
+    vst3HostDisconnected: 'Host VST3 não conectado. Inicie o host nativo e clique em Conectar.',
+    vst3HostConnecting: 'Conectando ao host VST3...',
+    vst3HostConnected: 'Host VST3 conectado.',
+    vst3HostError: 'Erro no host VST3: {message}',
+    vst3NoPlugins: 'Nenhum plugin VST3 encontrado.',
+    vst3PluginsFound: '{count} plugin(s) VST3 encontrado(s).',
+    vst3Loaded: 'Plugin VST3 carregado: {name}',
+    vst3PluginClosed: 'Plugin VST3 fechado.',
+    vst3EditorUnavailable: 'Este plugin não possui janela de editor.',
+    vst3Responsibility:
+      'Os plugins que você importa são de sua responsabilidade. Certifique-se de ter os direitos de usá-los.',
+    vst3UsePlugin: 'Usar plugin VST3 em vez do sintetizador embutido'
   }
 };
 
