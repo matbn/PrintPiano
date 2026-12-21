@@ -5,7 +5,7 @@
 // Filename    : src/ws_server.cpp
 // Description : Implementation of the minimal WebSocket + HTTP server.
 //
-// License     : MIT (see ../LICENSE).
+// License     : Apache License 2.0 (see ../../../LICENSE).
 //-----------------------------------------------------------------------------
 
 #include "ws_server.h"

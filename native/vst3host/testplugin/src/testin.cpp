@@ -2,7 +2,8 @@
 // Project     : PrintPiano
 // Filename    : testin.cpp
 // Description : Minimal VST3 instrument with a GUI, written from scratch
-//               for testing the PrintPiano VST3 host. MIT licensed.
+//               for testing the PrintPiano VST3 host. Apache License 2.0
+//               (see LICENSE).
 //               It renders a simple sine wave per active note and shows
 //               the number of active notes in a small Win32 child window.
 //------------------------------------------------------------------------

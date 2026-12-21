@@ -7,7 +7,7 @@
 //               and native editor windows, built on the Steinberg VST3 SDK
 //               hosting layer (public.sdk/source/vst/hosting).
 //
-// License     : MIT (see ../LICENSE).
+// License     : Apache License 2.0 (see ../../../LICENSE).
 //-----------------------------------------------------------------------------
 
 #include "plugin_host.h"

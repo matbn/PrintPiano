@@ -5,7 +5,7 @@
 # It is used by the runtime tests under native/vst3host/tests/ to prove that
 # the PrintPiano VST3 host can load a GUI plug-in, open its native editor
 # window and render audio. It is NOT a Steinberg SDK sample; it was written
-# for this repository and is released under the MIT license (see LICENSE).
+# for this repository and is released under the Apache License 2.0 (see LICENSE).
 #
 # Usage (or run build_testplugin.bat which wraps this):
 #   cmake -S native/vst3host/testplugin -B native/vst3host/testplugin/build ^

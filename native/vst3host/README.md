@@ -21,8 +21,9 @@ this small C++ executable:
   MIDI events, parameters, native editor window, WASAPI render loop).
 - `CMakeLists.txt` — builds `printpiano-vst3-host.exe`.
 - `build_host.bat` — wrapper that locates vcvars64 + CMake and builds the host.
-- `testplugin/` — from-scratch MIT-licensed VST3 test instrument (`TestSine`)
-  with a plain Win32 editor; used by the runtime tests (see `testplugin/LICENSE`).
+- `testplugin/` — from-scratch VST3 test instrument (`TestSine`), Apache-2.0
+  like the rest of the project, with a plain Win32 editor; used by the runtime
+  tests (see `testplugin/LICENSE`).
 - `tests/` — Python runtime proof scripts (editor window, WASAPI loopback
   audio, editor lifecycle, WebSocket smoke test).
 
@@ -53,12 +54,12 @@ cmake --build native/vst3host/build --config Release
 
 Result: `native/vst3host/build/Release/printpiano-vst3-host.exe`.
 
-## Building the MIT test plug-in (TestSine)
+## Building the TestSine test plug-in (Apache-2.0)
 
 `testplugin/` is a minimal VST3 instrument written from scratch for this
 repository (not a Steinberg SDK sample). It renders a sine wave per active note
 and shows a small Win32 editor window with the text
-`PrintPiano TestSine: N note(s)`. It is MIT-licensed (`testplugin/LICENSE`).
+`PrintPiano TestSine: N note(s)`. It is released under the project's Apache-2.0 license (`testplugin/LICENSE`).
 
 ```bat
 native\vst3host\testplugin\build_testplugin.bat
@@ -182,13 +183,15 @@ The committed evidence from the last run is in
 
 ## Licence notes
 
+- PrintPiano, including the native host and `testplugin/` (TestSine), is
+  released under the Apache License 2.0 — see the repository `LICENSE` file
+  (and `testplugin/LICENSE`, a copy of it).
 - The host links against the Steinberg VST3 SDK (MIT) and, when built with the
   SDK samples, VSTGUI (MIT). No copyleft code is used.
-- `testplugin/` (TestSine) is original code released under the MIT licence —
-  see `testplugin/LICENSE`.
 - The `again` sample used for the VSTGUI editor proof is part of the Steinberg
   VST3 SDK and is MIT-licensed; it is built from the SDK sources and is not
   committed to this repository.
 - Plug-ins that users import are **their own responsibility**: PrintPiano does
   not bundle, distribute or endorse third-party VST3 plug-ins. The only
-  bundled plug-in source is the MIT-licensed TestSine test instrument.
+  bundled plug-in source is the TestSine test instrument, part of this
+  repository (Apache-2.0).

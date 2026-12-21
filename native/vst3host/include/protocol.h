@@ -7,8 +7,9 @@
 //               the native VST3 host. All messages are single-line JSON objects
 //               with a mandatory "type" field.
 //
-// License     : MIT (see ../LICENSE). The VST3 SDK it links against is also
-//               MIT-licensed (Steinberg Media Technologies GmbH).
+// License     : Apache License 2.0 (see ../../../LICENSE). The VST3 SDK it
+//               links against is MIT-licensed (Steinberg Media Technologies
+//               GmbH).
 //-----------------------------------------------------------------------------
 //
 // Client -> Host messages:

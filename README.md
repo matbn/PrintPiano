@@ -87,11 +87,12 @@ The result is `native/vst3host/build/Release/printpiano-vst3-host.exe`.
 
 ### Verification
 
-The host was tested on Windows 11 with two MIT-licensed plug-ins:
+The host was tested on Windows 11 with two permissively licensed, license-clean plug-ins:
 
 - **TestSine** — the from-scratch instrument in
   [`native/vst3host/testplugin/`](native/vst3host/testplugin/) (source +
-  `build_testplugin.bat` + `LICENSE`), with a plain Win32 editor;
+  `build_testplugin.bat` + `LICENSE`), Apache-2.0 like the rest of the
+  repository, with a plain Win32 editor;
 - **again** — the official Steinberg VST3 SDK sample (`AGain`, MIT), a real
   VSTGUI 4 plug-in (`CViewContainer`, bitmaps, sliders, text edit, VU meter),
   built from the SDK sources. Its VSTGUI editor opens inside the host window:
@@ -152,8 +153,8 @@ protocol, prerequisites and expected output.
 > bundle, distribute, or endorse any third-party VST3 plug-in. You are solely
 > responsible for obtaining, licensing, and complying with the terms of every
 > plug-in you load. The only bundled plug-in source in this repository is the
-> MIT-licensed TestSine test instrument (with its own `LICENSE`); the VST3 SDK
-> itself is MIT-licensed too.
+> TestSine test instrument (part of this project, Apache-2.0, see
+> `native/vst3host/testplugin/`); the VST3 SDK itself is MIT-licensed.
 
 ## How it works
 
@@ -171,4 +172,4 @@ Vanilla JS (ES modules, no build), MediaPipe Hands (Apache-2.0), Web Audio API. 
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+Apache License 2.0 — see [LICENSE](LICENSE).

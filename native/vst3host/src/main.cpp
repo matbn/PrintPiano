@@ -9,7 +9,7 @@
 //               WASAPI shared-mode output device (so users can hear instruments
 //               and effects while the browser app drives them).
 //
-// License     : MIT (see ../LICENSE).
+// License     : Apache License 2.0 (see ../../../LICENSE).
 //-----------------------------------------------------------------------------
 
 #include "plugin_host.h"

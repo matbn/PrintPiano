@@ -8,7 +8,7 @@
 //               processing thread, the MIDI event routing and the native
 //               editor windows.
 //
-// License     : MIT (see ../LICENSE).
+// License     : Apache License 2.0 (see ../../../LICENSE).
 //-----------------------------------------------------------------------------
 
 #pragma once

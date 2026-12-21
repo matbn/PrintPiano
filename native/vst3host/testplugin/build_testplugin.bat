@@ -2,7 +2,7 @@
 rem -------------------------------------------------------------------------
 rem PrintPiano TestSine VST3 plug-in - build script (Windows / MSVC)
 rem
-rem Builds the from-scratch MIT-licensed test instrument in this folder and
+rem Builds the from-scratch test instrument (Apache-2.0) in this folder and
 rem installs it to %LOCALAPPDATA%\Programs\Common\VST3\TestSine.vst3 so the
 rem PrintPiano VST3 host can scan and load it for the runtime tests under
 rem native\vst3host\tests\.

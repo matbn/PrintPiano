@@ -4,10 +4,10 @@
 // Category    : Host
 // Filename    : include/ws_server.h
 // Description : Minimal WebSocket + HTTP server built directly on WinSock2.
-//               No third-party dependencies (keeps the project license-clean:
-//               MIT-only). Supports one or more concurrent browser clients.
+//               No third-party dependencies. Supports one or more concurrent
+//               browser clients.
 //
-// License     : MIT (see ../LICENSE).
+// License     : Apache License 2.0 (see ../../../LICENSE).
 //-----------------------------------------------------------------------------
 
 #pragma once
