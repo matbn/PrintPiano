@@ -157,8 +157,11 @@ public:
 		         (unsigned)mixFormat->wFormatTag, (unsigned)mixFormat->wBitsPerSample,
 		         (unsigned)mixFormat->nChannels, (int)mixIsFloat32);
 
-		// Buffer duration: 3x block size in 100-nanosecond units.
-		LONGLONG bufferDuration = (LONGLONG)blockSize_ * 3 * 10000;
+		// Buffer duration: 3x block size, converted to 100-nanosecond units
+		// (3 * blockSize frames / sampleRate seconds).
+		LONGLONG bufferDuration = (LONGLONG)blockSize_ * 3 * 10000000LL
+		                          / (LONGLONG)mixFormat->nSamplesPerSec;
+		if (bufferDuration < 100000) bufferDuration = 100000;
 		if (FAILED (client_->Initialize (AUDCLNT_SHAREMODE_SHARED,
 		                AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
 		                bufferDuration, 0, mixFormat, nullptr))) {
@@ -170,10 +173,6 @@ public:
 		event_ = CreateEvent (nullptr, FALSE, FALSE, nullptr);
 		if (!event_) return false;
 		client_->SetEventHandle (event_);
-
-		UINT32 minPeriod = 0, padPeriod = 0;
-		client_->GetBufferSize (&minPeriod);
-		if (minPeriod < (UINT32)blockSize_) minPeriod = blockSize_;
 
 		if (FAILED (client_->GetService (__uuidof (IAudioRenderClient),
 		                (void**)&render_)))
@@ -191,37 +190,41 @@ public:
 		if (client_) client_->Stop ();
 		if (thread_.joinable ()) thread_.join ();
 		if (event_) CloseHandle (event_);
+		event_ = nullptr;
 		if (render_) render_->Release ();
 		if (client_) client_->Release ();
+		client_ = nullptr;
+		render_ = nullptr;
 	}
 
 private:
 	void renderLoop () {
+		std::vector<float> buffer ((size_t)blockSize_ * 2, 0.f);
 		while (running_) {
-			std::vector<float> buffer ((size_t)blockSize_ * 2, 0.f);
+			// Event-driven loop: the audio engine signals event_ when a period
+			// has been consumed and the endpoint buffer has space to fill.
 			DWORD wait = WaitForSingleObject (event_, 100);
 			if (wait != WAIT_OBJECT_0) continue;
 
 			UINT32 pad = 0;
 			if (FAILED (client_->GetCurrentPadding (&pad))) continue;
 			UINT32 available = 0;
-			client_->GetBufferSize (&available);
-			if (available < pad) continue;
+			if (FAILED (client_->GetBufferSize (&available))) continue;
+			if (available <= pad) continue;
 			UINT32 framesToFill = available - pad;
 			if (framesToFill > (UINT32)blockSize_) framesToFill = blockSize_;
 
+			std::fill (buffer.begin (), buffer.end (), 0.f);
+
+			// Process every loaded instance (instruments and/or effects) and
+			// accumulate the result into the mix buffer. Input is zero: the
+			// browser app has no audio input source yet, so effects hear
+			// silence and instruments are driven purely by MIDI events.
+			if (host_)
+				host_->processAll (nullptr, buffer.data (), (int)framesToFill, 2);
+
 			BYTE* data = nullptr;
 			if (FAILED (render_->GetBuffer (framesToFill, &data))) continue;
-
-			// Render plug-in output. The mix buffer is interleaved float, sized
-			// for a full block; framesToFill is always <= blockSize_.
-			if (host_) {
-				// Process every loaded instance (instruments and/or effects) and
-				// accumulate the result into the mix buffer. Input is zero: the
-				// browser app has no audio input source yet, so effects hear
-				// silence and instruments are driven purely by MIDI events.
-				host_->processAll (nullptr, buffer.data (), (int)framesToFill, 2);
-			}
 
 			// Copy the mix into the WASAPI buffer. The render loop only writes
 			// when the device mix format is 32-bit float stereo (verified at
@@ -302,7 +305,22 @@ void postCloseCommand (int id) {
 		PostMessageW (gDispatchHwnd, WM_APP + 2, (WPARAM)id, 0);
 }
 
+// WebSocket messages arrive on per-client worker threads. Loading or scanning a
+// plug-in calls VST3::Hosting::Module::create(), which runs the module's InitDll
+// -> VSTGUI::init() -> Win32Factory (Direct2D, DirectWrite and WIC factories are
+// created with CoCreateInstance). COM must therefore be initialised on this
+// thread before the module is loaded, otherwise the WIC imaging factory stays
+// null and the first VSTGUI bitmap load crashes the host.
+void ensureThreadCom () {
+	thread_local bool initialized = false;
+	if (!initialized) {
+		CoInitializeEx (nullptr, COINIT_MULTITHREADED);
+		initialized = true;
+	}
+}
+
 void onClientMessage (const std::string& msg) {
+	ensureThreadCom ();
 	std::string type;
 	if (!jsonGetStr (msg, "type", type)) return;
 

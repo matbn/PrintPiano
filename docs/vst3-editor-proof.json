@@ -1,10 +1,10 @@
 {
   "hello": "{\"type\":\"hello\",\"host\":\"printpiano-vst3-host\",\"version\":\"1\"}",
-  "loaded": "{\"type\":\"loaded\",\"id\":4,\"name\":\"TestSine\",\"vendor\":\"PrintPiano\",\"sampleRate\":48000,\"blockSize\":512,\"isInstrument\":true,\"params\":[]}",
-  "editor_reply": "{\"type\":\"editor\",\"id\":4,\"state\":\"open\"}",
-  "hwnd": 7014196,
+  "loaded": "{\"type\":\"loaded\",\"id\":1,\"name\":\"TestSine\",\"vendor\":\"PrintPiano\",\"sampleRate\":48000,\"blockSize\":512,\"isInstrument\":true,\"params\":[]}",
+  "editor_reply": "{\"type\":\"editor\",\"id\":1,\"state\":\"open\"}",
+  "hwnd": 2099888,
   "window": {
-    "hwnd": 7014196,
+    "hwnd": 2099888,
     "class": "PrintPianoVst3Editor",
     "title": "PrintPiano VST3 Editor",
     "visible": true,
@@ -18,24 +18,24 @@
       600,
       150
     ],
-    "pid": 21708,
+    "pid": 22564,
     "children": [
       {
-        "hwnd": 526792,
+        "hwnd": 1641224,
         "class": "Edit",
         "text": "PrintPiano TestSine: 0 note(s)",
         "visible": true
       }
     ]
   },
-  "screenshot": ".orch\\editor_screenshot.png",
+  "screenshot": "docs/vst3-editor-window.png",
   "screenshot_size": [
     620,
     199
   ],
-  "distinct_colors": 465,
+  "distinct_colors": 380,
   "socket_closed": true,
-  "hwnd_after_disconnect": 7014196,
+  "hwnd_after_disconnect": 2099888,
   "text_after_disconnect": [
     "PrintPiano TestSine: 0 note(s)"
   ]

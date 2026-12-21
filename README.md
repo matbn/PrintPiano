@@ -64,7 +64,7 @@ git clone --recursive https://github.com/steinbergmedia/vst3sdk .orch/vst3sdk
 
 # 2. Build the four SDK hosting libraries (Release, x64)
 cmake -S .orch/vst3sdk/sdk -B .orch/sdkbuild/build -G "Visual Studio 17 2022" -A x64
-cmake --build .orch/sdkbuild/build --config Release --target base pluginterfaces sdk_common sdk_hosting
+cmake --build .orch/sdkbuild/build --config Release --target base pluginterfaces sdk sdk_common sdk_hosting
 
 # 3. Configure + build the host (or run native\vst3host\build_host.bat)
 cmake -S native/vst3host -B native/vst3host/build -G "Visual Studio 17 2022" -A x64 \
@@ -87,27 +87,73 @@ The result is `native/vst3host/build/Release/printpiano-vst3-host.exe`.
 
 ### Verification
 
-The host was tested on Windows 11 with a minimal from-scratch test plug-in
-(Win32 editor, MIT) and a real third-party plug-in:
+The host was tested on Windows 11 with two MIT-licensed plug-ins:
 
-- scan + load works (`PHU BARK FFT COMPRESSOR`, no editor; TestSine, with editor)
+- **TestSine** — the from-scratch instrument in
+  [`native/vst3host/testplugin/`](native/vst3host/testplugin/) (source +
+  `build_testplugin.bat` + `LICENSE`), with a plain Win32 editor;
+- **again** — the official Steinberg VST3 SDK sample (`AGain`, MIT), a real
+  VSTGUI 4 plug-in (`CViewContainer`, bitmaps, sliders, text edit, VU meter),
+  built from the SDK sources. Its VSTGUI editor opens inside the host window:
+  [`docs/vst3-again-editor.png`](docs/vst3-again-editor.png), proof data in
+  [`docs/vst3-again-proof.json`](docs/vst3-again-proof.json).
+
+What was verified:
+
+- scan + load works (`PHU BARK FFT COMPRESSOR`, no editor; TestSine and again,
+  with editors)
 - clicking **Editor** opens a native top-level `PrintPianoVst3Editor` window on
   the desktop; the plug-in's child view renders inside it once the browser is
   connected, and the window stays open after the browser disconnects —
   screenshot: [`docs/vst3-editor-window.png`](docs/vst3-editor-window.png)
+- the SDK `again` sample's VSTGUI editor renders inside the same window
+  (`VSTGUI` child window, "VST3 AGain" UI) — screenshot:
+  [`docs/vst3-again-editor.png`](docs/vst3-again-editor.png)
 - a MIDI note-on produces audible output through WASAPI: loopback capture shows
-  a 440 Hz tone (peak amplitude 0.40 ≈ −8 dBFS) — evidence:
+  a 440 Hz tone (dominant peak 440.04 Hz, RMS 0.28, peak amplitude 0.40,
+  about -8 dBFS) — evidence:
   [`docs/vst3-audio-proof.json`](docs/vst3-audio-proof.json)
 - closing the editor via protocol, closing the loaded plug-in, or clicking the
   window's close button all destroy the editor window cleanly
+
+The proof scripts are committed under
+[`native/vst3host/tests/`](native/vst3host/tests/), so the editor and audio
+proofs can be reproduced from the repository:
+
+```bat
+native\vst3host\build_host.bat
+native\vst3host\testplugin\build_testplugin.bat
+
+rem start the host in another terminal, then:
+python native/vst3host/tests/editor_proof.py
+python native/vst3host/tests/editor_lifecycle_test.py
+python native/vst3host/tests/again_editor_proof.py
+python native/vst3host/tests/wasapi_loopback_proof.py
+```
+
+`editor_proof.py` loads TestSine, opens its native editor, reads the child
+`Edit` text (`PrintPiano TestSine: 0 note(s)`), screenshots the window to
+`native/vst3host/tests/out/editor_screenshot.png` and checks the window
+survives a WebSocket disconnect. `again_editor_proof.py` does the same for the
+SDK `again` sample (checks the visible `VSTGUI` child window and a non-trivial
+screenshot); how to build `again.vst3` is described in
+[`native/vst3host/README.md`](native/vst3host/README.md).
+`wasapi_loopback_proof.py` captures the render endpoint with WASAPI loopback
+while a note is playing and checks the 440 Hz FFT peak; when the host's audio
+is routed to another output device (Windows per-app output setting), set
+`PRINTPIANO_LOOPBACK_DEVICE` to a substring of that device's name (for example
+`NVIDIA` or `USB`). See
+[`native/vst3host/README.md`](native/vst3host/README.md) for the full
+protocol, prerequisites and expected output.
 
 ### User responsibility
 
 > **The plug-ins you import are your own responsibility.** PrintPiano does not
 > bundle, distribute, or endorse any third-party VST3 plug-in. You are solely
 > responsible for obtaining, licensing, and complying with the terms of every
-> plug-in you load. The bundled examples in the VST3 SDK (e.g. the *again*
-> gain sample) are MIT-licensed and provided for reference only.
+> plug-in you load. The only bundled plug-in source in this repository is the
+> MIT-licensed TestSine test instrument (with its own `LICENSE`); the VST3 SDK
+> itself is MIT-licensed too.
 
 ## How it works
 

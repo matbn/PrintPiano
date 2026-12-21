@@ -1,0 +1,40 @@
+{
+  "hello": "{\"type\":\"hello\",\"host\":\"printpiano-vst3-host\",\"version\":\"1\"}",
+  "loaded": "{\"type\":\"loaded\",\"id\":1,\"name\":\"AGain VST3\",\"vendor\":\"Steinberg Media Technologies\",\"sampleRate\":48000,\"blockSize\":512,\"isInstrument\":true,\"params\":[]}",
+  "editor_reply": "{\"type\":\"editor\",\"id\":1,\"state\":\"open\"}",
+  "hwnd": 592492,
+  "window": {
+    "hwnd": 592492,
+    "class": "PrintPianoVst3Editor",
+    "title": "PrintPiano VST3 Editor",
+    "visible": true,
+    "rect": [
+      125,
+      125,
+      583,
+      324
+    ],
+    "client_size": [
+      437,
+      150
+    ],
+    "pid": 31192,
+    "children": [
+      {
+        "hwnd": 3148404,
+        "class": "VSTGUI00007FFF05DC0000",
+        "text": "Window",
+        "visible": true
+      }
+    ]
+  },
+  "screenshot": "docs/vst3-again-editor.png",
+  "screenshot_size": [
+    458,
+    199
+  ],
+  "distinct_colors": 4671,
+  "socket_closed": true,
+  "hwnd_after_disconnect": 592492,
+  "vstgui_child_visible": true
+}

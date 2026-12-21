@@ -13,3 +13,6 @@ Thumbs.db
 # Build artifacts
 native/vst3host/build/
 native/vst3host/debug.log
+
+native/vst3host/tests/out/
+native/vst3host/testplugin/.build/
