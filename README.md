@@ -96,7 +96,7 @@ The host was tested on Windows 11 with a minimal from-scratch test plug-in
   connected, and the window stays open after the browser disconnects —
   screenshot: [`docs/vst3-editor-window.png`](docs/vst3-editor-window.png)
 - a MIDI note-on produces audible output through WASAPI: loopback capture shows
-  a 440 Hz tone at −12 dBFS (RMS 0.25, peak 0.40) — evidence:
+  a 440 Hz tone (peak amplitude 0.40 ≈ −8 dBFS) — evidence:
   [`docs/vst3-audio-proof.json`](docs/vst3-audio-proof.json)
 - closing the editor via protocol, closing the loaded plug-in, or clicking the
   window's close button all destroy the editor window cleanly
